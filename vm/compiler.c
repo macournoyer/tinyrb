@@ -286,6 +286,29 @@ OBJ TrCompiler_compile_node(VM, TrCompiler *c, TrBlock *b, TrNode *n, int reg) {
       SETARG_sBx(kv_A(b->code, jmp_end - 1), kv_size(b->code) - jmp_end + 1);
       PUSH_OP_AsBx(b, JMP, 0, 0-(kv_size(b->code) - jmp_beg) - 1);
     } break;
+    case NODE_FOR: {
+      /* BYTECODE DO FOR */
+      COMPILE_NODE(b, n->args[0], reg); // range de valores
+	  OBJ name = TrSymbol_new(c->vm, "each");
+      int i = TrBlock_push_value(b, name); // each
+      size_t blki = 0;
+      TrBlock *blk = 0;
+      if(n->args[2]) { // body
+        blk = TrBlock_new(c,b);
+        TrNode *blk_node = (TrNode *)TrNode_new(c->vm, NODE_BLOCK, n->args[2], n->args[1], 0, b->line);
+        blki = kv_size(b->blocks) + 1;
+        blk->argc = 1;
+        TrNode *param = (TrNode *)TrNode_new(c->vm, NODE_PARAM, n->args[1], 0, 0, b->line);
+        TrBlock_push_local(blk, param->args[0]); // var
+        kv_push(TrBlock *, b->blocks, blk);
+        int blk_reg = kv_size(blk->locals);
+        COMPILE_NODE(blk, blk_node, blk_reg);
+        PUSH_OP_A(blk, RETURN, blk_reg); 
+      }
+      PUSH_OP_A(b, BOING, 0);
+      PUSH_OP_ABx(b, LOOKUP, reg, i); // procura "each" na lib
+      PUSH_OP_ABC(b, CALL, reg, 0, blki);
+    } break;
     case NODE_AND:
     case NODE_OR: {
       /* receiver */
@@ -403,6 +426,20 @@ OBJ TrCompiler_compile_node(VM, TrCompiler *c, TrBlock *b, TrNode *n, int reg) {
         case NODE_LT:  PUSH_OP_ABC(b, LT, reg, rcv, arg); break;
         default: assert(0);
       }
+    } break;
+    case NODE_INC:
+    case NODE_DEC: {
+        OBJ name = n->args[0];
+        COMPILE_NODE(b, n->args[1], reg);
+        int id = TrBlock_push_local(b, name);
+        int val = TrCompiler_compile_node_to_RK(vm, c, b, CNODE(NODE_ARG(n, 1)), reg);
+
+        switch(n->ntype) {
+            case NODE_INC: PUSH_OP_ABC(b, ADD, reg, id, val); break;
+            case NODE_DEC: PUSH_OP_ABC(b, SUB, reg, id, val); break;
+            default: assert(0);
+        }
+        PUSH_OP_AB(b, MOVE, id, reg);
     } break;
     case NODE_NEG:
     case NODE_NOT: {

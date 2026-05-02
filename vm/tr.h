@@ -6,21 +6,16 @@
 #include <limits.h>
 #include <assert.h>
 #include <errno.h>
+#include <stdint.h>
 
-#include <gc.h>
 #include <pcre.h>
 
+#include "garbage.h"
 #include "config.h"
 #include "vendor/kvec.h"
 #include "vendor/khash.h"
 
 #define UNUSED(expr)         do { (void)(expr); } while (0)
-
-/* allocation macros */
-#define TR_MALLOC            GC_malloc
-#define TR_CALLOC(m,n)       GC_MALLOC((m)*(n))
-#define TR_REALLOC           GC_realloc
-#define TR_FREE(S)           UNUSED(S)
 
 /* type convertion macros */
 #define TR_TYPE(X)           TrObject_type(vm, (X))
@@ -35,6 +30,7 @@
 #define TR_CHASH(X)          TR_CTYPE(X,Hash)
 #define TR_CRANGE(X)         TR_CTYPE(X,Range)
 #define TR_CREGEXP(X)        TR_CTYPE(X,Regexp)
+#define TR_CIO(X)            TR_CTYPE(X,IO)
 #define TR_CSTRING(X)        ((TR_IS_A(X,String) || TR_IS_A(X,Symbol) ? 0 : TR_TYPE_ERROR(T)),(TrString*)(X))
 #define TR_CMETHOD(X)        ((TrMethod*)X)
 #define TR_CBINDING(X)       TR_CTYPE(X,Binding)
@@ -100,8 +96,8 @@
 /* immediate values macros */
 #define TR_IMMEDIATE(X)      (X==TR_NIL || X==TR_TRUE || X==TR_FALSE || X==TR_UNDEF || TR_IS_FIX(X))
 #define TR_IS_FIX(F)         ((F) & 1)
-#define TR_FIX2INT(F)        (((int)(F) >> 1))
-#define TR_INT2FIX(I)        ((I) << 1 |  1)
+#define TR_FIX2INT(F)        (((uintptr_t)(F) >> 1))
+#define TR_INT2FIX(I)        ((uintptr_t)(I) << 1 |  1)
 #define TR_NIL               ((OBJ)0)
 #define TR_FALSE             ((OBJ)2)
 #define TR_TRUE              ((OBJ)4)
@@ -159,7 +155,7 @@ typedef enum {
   /*  5 */ TR_T_Symbol, TR_T_String, TR_T_Fixnum, TR_T_Range, TR_T_Regexp,
   /* 10 */ TR_T_NilClass, TR_T_TrueClass, TR_T_FalseClass,
   /* 12 */ TR_T_Array, TR_T_Hash,
-  /* 14 */ TR_T_Node,
+  /* 14 */ TR_T_Node, TR_T_IO,
   TR_T_MAX /* keep last */
 } TR_T;
 
@@ -318,8 +314,13 @@ typedef struct TrRegexp {
   pcre *re;
 } TrRegexp;
 
+typedef struct TrIO {
+  TR_OBJECT_HEADER;
+  int fd;
+} TrIO;
+
 /* vm */
-TrVM *TrVM_new();
+TrVM *TrVM_new(void* stack_addr);
 OBJ TrVM_backtrace(VM);
 OBJ TrVM_eval(VM, char *code, char *filename);
 OBJ TrVM_load(VM, char *filename);
@@ -403,6 +404,10 @@ void TrError_init(VM);
 OBJ TrRegexp_new(VM, char *pattern, int options);
 void TrRegex_free(VM, OBJ self);
 void TrRegexp_init(VM);
+
+/* IO */
+OBJ TrIO_new(VM, OBJ class, OBJ fd);
+void TrIO_init(VM);
 
 /* compiler */
 TrBlock *TrBlock_compile(VM, char *code, char *fn, size_t lineno);

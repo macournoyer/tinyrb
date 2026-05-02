@@ -6,6 +6,7 @@
 #include "opcode.h"
 #include "internal.h"
 #include "call.h"
+#include "utils.h"
 
 #define RETHROW(R) if (unlikely((R) == TR_UNDEF)) return TR_UNDEF
 
@@ -20,9 +21,10 @@ static OBJ TrVM_lookup(VM, TrBlock *b, OBJ receiver, OBJ msg, TrInst *ip) {
           one is created on polymorphic calls. */
   TrCallSite *s = (kv_pushp(TrCallSite, b->sites));
   s->class = TR_CLASS(receiver);
-  s->miss = 0;
   s->method = method;
   s->message = msg;
+  s->method_missing = 0;
+  s->miss = 0;
   if (unlikely(method == TR_NIL)) {
     s->method = TrObject_method(vm, receiver, tr_intern("method_missing"));
     s->method_missing = 1;
@@ -360,15 +362,9 @@ OBJ TrVM_eval(VM, char *code, char *filename) {
 }
 
 OBJ TrVM_load(VM, char *filename) {
-  FILE *fp;
-  struct stat stats;
-  
-  if (stat(filename, &stats) == -1) tr_raise_errno(filename);
-  fp = fopen(filename, "rb");
-  if (!fp) tr_raise_errno(filename);
-  
-  char *string = TR_ALLOC_N(char, stats.st_size + 1);
-  if (fread(string, 1, stats.st_size, fp) == stats.st_size)
+  size_t str_len;
+  char *string = read_file_into_string(filename, &str_len);
+  if (string != NULL)
     return TrVM_eval(vm, string, filename);
   
   tr_raise_errno(filename);
@@ -383,10 +379,10 @@ OBJ TrVM_run(VM, TrBlock *b, OBJ self, OBJ class, int argc, OBJ argv[]) {
   return ret;
 }
 
-TrVM *TrVM_new() {
-  GC_INIT();
+TrVM *TrVM_new(void *stack_addr) {
+  TR_START(stack_addr);
 
-  TrVM *vm = TR_ALLOC(TrVM);
+  TrVM *vm = TR_ALLOC0(TrVM);
   vm->symbols = kh_init(str);
   vm->globals = kh_init(OBJ);
   vm->consts = kh_init(OBJ);
@@ -431,6 +427,7 @@ TrVM *TrVM_new() {
   TrHash_init(vm);
   TrRange_init(vm);
   TrRegexp_init(vm);
+  TrIO_init(vm);
   
   vm->self = TrObject_alloc(vm, 0);
   vm->cf = -1;
@@ -449,5 +446,5 @@ TrVM *TrVM_new() {
 
 void TrVM_destroy(TrVM *vm) {
   kh_destroy(str, vm->symbols);
-  GC_gcollect();
+  TR_STOP();
 }

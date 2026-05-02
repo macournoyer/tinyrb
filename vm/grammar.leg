@@ -6,8 +6,8 @@
 /*#define YY_DEBUG 1*/
 
 #define YYSTYPE   OBJ
-#define YYMALLOC  TR_MALLOC
-#define YYREALLOC TR_REALLOC
+#define YY_MALLOC(C, N)  TR_MALLOC(N)
+#define YY_REALLOC(C, P, N) TR_REALLOC(P, N)
 #define yyvm      compiler->vm
 
 static char *charbuf;
@@ -48,6 +48,7 @@ OptStmts  = Stmts
 
 Stmt      = While
           | Until
+          | For
           | If
           | Unless
           | Def
@@ -128,7 +129,9 @@ Block     = 'do' SEP
           #| '{' - '|' params:Params '|'
           #  - body:OptStmts - '}'           { $$ = NODE2(BLOCK, body, params) }
 
-Assign    = name:ID - ASSIGN - val:Stmt     { $$ = NODE2(ASSIGN, name, val) }
+Assign    = name:ID - '+=' - val:Stmt       { $$ = NODE2(INC, name, val) }
+          | name:ID - '-=' - val:Stmt       { $$ = NODE2(DEC, name, val) }
+          | name:ID - ASSIGN - val:Stmt     { $$ = NODE2(ASSIGN, name, val) }
           | name:CONST - ASSIGN - val:Stmt  { $$ = NODE2(SETCONST, name, val) }
           | name:IVAR - ASSIGN - val:Stmt   { $$ = NODE2(SETIVAR, name, val) }
           | name:CVAR - ASSIGN - val:Stmt   { $$ = NODE2(SETCVAR, name, val) }
@@ -141,6 +144,10 @@ While     = 'while' SPACE cond:Expr SEP
 Until     = 'until' SPACE cond:Expr SEP
               body:Stmts -
             'end'                           { $$ = NODE2(UNTIL, cond, body) }
+
+For       = 'for' SPACE var:ID SPACE 'in' SPACE val:Expr SEP
+                body:Stmts -
+            'end'                           { $$ = NODE3(FOR, val, var, body) }
 
 If        = 'if' SPACE cond:Expr SEP        { else_body = 0 }
               body:Stmts -
@@ -226,7 +233,7 @@ HashItems = head:Expr - '=>' - val:Expr     { head = NODES_N(2, head, val) }
                 '=>' - val:Expr             { PUSH_NODE(head, val) }
             )*                              { $$ = head }
 
-KEYWORD   = 'while' | 'until' | 'do' | 'end' |
+KEYWORD   = 'while' | 'until' | 'for' | 'do' | 'end' |
             'if' | 'unless' | 'else' |
             'true' | 'false' | 'nil' | 'self' |
             'class' | 'module' | 'def' |
@@ -258,7 +265,7 @@ STRING1   = '\''                            { STRING_START }
             (
               '\\\''                        { STRING_PUSH("'", 1) }
             | < [^\'] >                     { STRING_PUSH(yytext, yyleng) }
-            )* '\''                         { $$ = TrString_new2(yyvm, sbuf) }
+            )* '\''                         { $$ = TrString_new(yyvm, sbuf, nbuf) }
 
 ESC_CHAR  = '\\n'                           { STRING_PUSH("\n", 1) }
           | '\\b'                           { STRING_PUSH("\b", 1) }
@@ -273,7 +280,7 @@ STRING2   = '"'                             { STRING_START }
               ESC_CHAR
             | < [^\"] >                     { STRING_PUSH(yytext, yyleng) }  #" for higlighting
             )*
-            '"'                             { $$ = TrString_new2(yyvm, sbuf) }
+            '"'                             { $$ = TrString_new(yyvm, sbuf, nbuf) }
 
 REGEXP    = '/'                             { STRING_START }
             (
@@ -295,13 +302,13 @@ OBJ yyerror() {
   VM = yyvm;
   OBJ msg = tr_sprintf(vm, "SyntaxError in %s at line %d", TR_STR_PTR(compiler->filename), compiler->line);
   /* Stupid ugly code, just to build a string... I suck... */
-  if (yytext[0]) TrString_push(vm, msg, tr_sprintf(vm, " near token '%s'", yytext));
-  if (yypos < yylimit) {
-    yybuf[yylimit]= '\0';
+  if (yyctx->__text[0]) TrString_push(vm, msg, tr_sprintf(vm, " near token '%s'", yyctx->__text));
+  if (yyctx->__pos < yyctx->__limit) {
+    yyctx->__buf[yyctx->__limit]= '\0';
     TrString_push(vm, msg, tr_sprintf(vm, " before text \""));
-    while (yypos < yylimit) {
-      if ('\n' == yybuf[yypos] || '\r' == yybuf[yypos]) break;
-      char c[2] = { yybuf[yypos++], '\0' };
+    while (yyctx->__pos < yyctx->__limit) {
+      if ('\n' == yyctx->__buf[yyctx->__pos] || '\r' == yyctx->__buf[yyctx->__pos]) break;
+      char c[2] = { yyctx->__buf[yyctx->__pos++], '\0' };
       TrString_push(vm, msg, tr_sprintf(vm, c));
     }
     TrString_push(vm, msg, tr_sprintf(vm, "\""));
