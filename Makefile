@@ -46,15 +46,15 @@ ${FREEGETOPT}:
 
 ${LEG}:
 	@echo " make peg/leg"
-	@cd vendor/peg && make -s
+	@cd vendor/peg && make -s XFLAGS="-Wno-unused-label -Wno-unused-variable -Wno-array-bounds"
 
 ${GC}:
 	@echo " make gc"
-	@cd vendor/gc && ./configure --disable-threads -q && make -s
+	@cd vendor/gc && ./configure --disable-threads CFLAGS="-g -O2 -fcommon" AR_FLAGS=cr -q && make clean -s && make -s
 
 ${PCRE}:
 	@echo " make pcre"
-	@cd vendor/pcre && ./configure -q && make -s
+	@cd vendor/pcre && ./configure AR_FLAGS=cr -q && make -s
 
 test: tinyrb
 	@ruby test/runner
@@ -68,11 +68,29 @@ size: clean
 	@ruby -e 'puts "%0.2fK" % (Dir["vm/*.{c,leg,h}"].inject(0) {|s,f| s += File.size(f)} / 1024.0)'
 
 clean:
-	$(RM) vm/*.o vm/grammar.c
+	$(RM) tinyrb vm/*.o vm/grammar.c
+
+vendor-clean:
+	@if [ -f vendor/gc/Makefile ]; then $(MAKE) -C vendor/gc clean -s; fi
+	@if [ -f vendor/gc/libatomic_ops-1.2/Makefile ]; then $(MAKE) -C vendor/gc/libatomic_ops-1.2 clean -s; fi
+	@if [ -f vendor/pcre/Makefile ]; then $(MAKE) -C vendor/pcre clean -s; fi
+	@$(MAKE) -C vendor/peg spotless -s
+	@$(MAKE) -C vendor/freegetopt clean -s
+
+distclean: clean
+	@if [ -f vendor/gc/Makefile ]; then $(MAKE) -C vendor/gc distclean -s; fi
+	$(RM) vendor/gc/libatomic_ops-1.2/config.log vendor/gc/libatomic_ops-1.2/config.status
+	$(RM) vendor/gc/libatomic_ops-1.2/Makefile vendor/gc/libatomic_ops-1.2/doc/Makefile
+	$(RM) vendor/gc/libatomic_ops-1.2/src/Makefile vendor/gc/libatomic_ops-1.2/src/atomic_ops/Makefile
+	$(RM) vendor/gc/libatomic_ops-1.2/src/atomic_ops/sysdeps/Makefile
+	$(RM) vendor/gc/libatomic_ops-1.2/tests/Makefile
+	@if [ -f vendor/pcre/Makefile ]; then $(MAKE) -C vendor/pcre distclean -s; fi
+	@$(MAKE) -C vendor/peg spotless -s
+	@$(MAKE) -C vendor/freegetopt clean -s
 
 rebuild: clean tinyrb
 
 site:
 	scp site/* macournoyer@code.macournoyer.com:code.macournoyer.com/tinyrb
 
-.PHONY: all sloc size clean rebuild test site
+.PHONY: all sloc size clean vendor-clean distclean rebuild test site

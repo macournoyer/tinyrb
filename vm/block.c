@@ -17,11 +17,11 @@ TrBlock *TrBlock_new(TrCompiler *compiler, TrBlock *parent) {
   return b;
 }
 
-#define INSPECT_K(K)  (TR_IS_A(K, Symbol) ? TR_STR_PTR(K) : (sprintf(buf, "%d", TR_FIX2INT(K)), buf))
+#define INSPECT_K(K)  (TR_IS_A(K, Symbol) ? TR_STR_PTR(K) : (snprintf(buf, sizeof(buf), "%d", TR_FIX2INT(K)), buf))
 
 static OBJ TrBlock_dump2(VM, TrBlock *b, int level) {
   static char *opcode_names[] = { TR_OP_NAMES };
-  char buf[10];
+  char buf[12];
   
   size_t i;
   printf("; block definition: %p (level %d)\n", b, level);

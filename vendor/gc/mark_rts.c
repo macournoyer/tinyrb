@@ -354,6 +354,9 @@ GC_bool GC_is_tmp_root(ptr_t p)
 
 ptr_t GC_approx_sp(void)
 {
+#   if defined(__GNUC__) || defined(__clang__)
+      return((ptr_t)__builtin_frame_address(0));
+#   else
     volatile word dummy;
 
     dummy = 42;	/* Force stack to grow if necessary.	Otherwise the	*/
@@ -365,6 +368,7 @@ ptr_t GC_approx_sp(void)
     return((ptr_t)(&dummy));
 #   ifdef _MSC_VER
 #     pragma warning(default:4172)
+#   endif
 #   endif
 }
 
