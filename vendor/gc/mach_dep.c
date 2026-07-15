@@ -160,7 +160,7 @@ void GC_push_regs()
 #endif
 
 #if !defined(HAVE_PUSH_REGS) && defined(UNIX_LIKE)
-# include <sys/ucontext.h>
+# include <ucontext.h>
 #endif
 
 /* Ensure that either registers are pushed, or callee-save registers	*/

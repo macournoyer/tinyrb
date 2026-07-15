@@ -40,6 +40,8 @@
 #include "gc_gcj.h"
 #include "private/dbg_mlc.h"
 
+void GC_start_debugging(void);
+
 GC_bool GC_gcj_malloc_initialized = FALSE;
 
 int GC_gcj_kind;	/* Object kind for objects with descriptors     */
